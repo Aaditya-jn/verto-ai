@@ -1,5 +1,6 @@
 # agent/deep_agent.py
 import os
+import re
 import json
 from dotenv import load_dotenv
 load_dotenv()
@@ -42,10 +43,12 @@ WORKFLOW:
    - Are the people mentioned real and correctly identified?
    - Are numbers/statistics accurate?
    - Is context missing or exaggerated?
-6. Decide verdict: REAL, FAKE, or MISLEADING
-7. Return ONLY a valid JSON object with this exact structure:
+6. Classify the claim into exactly ONE claim_type: Political, Health, Communal, Celebrity, Sports, Disaster/Emergency, or General.
+7. Decide verdict: REAL, FAKE, or MISLEADING
+8. Return ONLY a valid JSON object with this exact structure:
 
 {{
+  "claim_type": "General",
   "verdict": "MISLEADING",
   "explanation": "2-3 sentence explanation of what is true, what is wrong, and why it is misleading.",
   "evidence": "1-2 sentences summarizing what the search results actually show.",
@@ -55,6 +58,17 @@ WORKFLOW:
   "confidence": "High / Medium / Low",
   "hashtags": "#Misleading #FactCheck #VerificationNeeded"
 }}
+
+CLAIM TYPE CLASSIFICATION (choose exactly ONE):
+- "Political": elections, government policies, politicians, laws, protests, or public administration.
+- "Health": medical treatments, diseases, vaccines, hospitals, medicines, nutrition, or public health.
+- "Communal": religion, caste, community, religious places, or inter-community tensions.
+- "Celebrity": film, music, television, social media influencers, or famous personalities.
+- "Sports": matches, tournaments, players, teams, or sports administration.
+- "Disaster/Emergency": natural disasters, accidents, emergencies, public safety incidents, or rescue operations.
+- "General": any claim that does not clearly fit the categories above.
+
+If the claim_type is Health, Communal, or Disaster/Emergency, add an extra caution note in the explanation field reminding the user that misinformation in this category can cause real harm, and to verify with official sources before acting on it.
 
 CRITICAL RULES FOR SOURCES — MANDATORY:
 - After calling tools, scan ALL tool output line by line.
@@ -72,6 +86,12 @@ CRITICAL RULES FOR SOURCES — MANDATORY:
 - Think step by step. Use at least 2 tools before concluding.
 - Return ONLY the JSON. No preamble, no markdown fences.
 """
+
+CLAIM_SPLIT_PROMPT = """Analyze this forwarded message and identify if it contains ONE or MULTIPLE distinct factual claims that should be verified separately. Return a JSON array of strings, each being one standalone claim. If there's only one claim, return an array with just that one item.
+
+Text: {input_text}
+
+Return ONLY the JSON array. Do not include markdown fences or explanations."""
 
 
 async def startup_mcp():
@@ -148,22 +168,161 @@ async def shutdown_mcp():
     global_mcp_tools = None
 
 
-async def run_detector_agent(user_input: str) -> dict:
-    global global_mcp_client, global_verto_session, global_tavily_session, global_mcp_tools
-    print(f"🚀 [DEEP_AGENT] Called with input: {user_input[:200]}")
-    logger = logging.getLogger("__main__")
+def _message_text(response) -> str:
+    """Extract plain text from a LangChain chat response."""
+    content = getattr(response, "content", response)
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, dict):
+                parts.append(str(item.get("text", "")))
+            else:
+                parts.append(str(item))
+        return "".join(parts)
+    return str(content)
 
-    # Reconnect/startup safety check
-    if global_mcp_client is None or global_mcp_tools is None:
-        logger.warning("⚠️ [AGENT] MCP client not initialized. Reconnecting/starting now...")
-        await startup_mcp()
 
-    llm = ChatGoogleGenerativeAI(
-        model="gemini-flash-lite-latest",
-        google_api_key=os.getenv("GOOGLE_API_KEY"),
-        temperature=0.1,
-        max_retries=2,
-    )
+def _strip_json_fences(text: str) -> str:
+    text = (text or "").strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+        text = re.sub(r"\s*```$", "", text)
+    return text
+
+
+def _parse_json_array(raw: str) -> list[str]:
+    """Parse a JSON array of claim strings, tolerating fences and wrapper objects."""
+    text = _strip_json_fences(raw)
+    if not text:
+        return []
+
+    start = text.find("[")
+    end = text.rfind("]")
+    if start != -1 and end > start:
+        text = text[start:end + 1]
+
+    try:
+        data = json.loads(text)
+    except Exception:
+        return []
+
+    if isinstance(data, dict):
+        for key in ("claims", "claim", "items", "results"):
+            if isinstance(data.get(key), list):
+                data = data[key]
+                break
+
+    if isinstance(data, str):
+        data = [data]
+    if not isinstance(data, list):
+        return []
+
+    claims = []
+    for item in data:
+        if isinstance(item, dict):
+            item = item.get("claim") or item.get("claim_text") or item.get("text") or ""
+        item = str(item).strip()
+        if item:
+            claims.append(item)
+    return claims
+
+
+def _extract_text_output(output_data) -> str:
+    if isinstance(output_data, list):
+        if len(output_data) > 0:
+            first_item = output_data[0]
+            if isinstance(first_item, dict) and "text" in first_item:
+                return str(first_item["text"])
+            elif hasattr(first_item, "text"):
+                return str(first_item.text)
+            else:
+                return str(first_item)
+        return ""
+    return str(output_data)
+
+
+def _unverified_result(reason: str) -> dict:
+    return {
+        "claim_type": "General",
+        "verdict": "UNVERIFIED",
+        "explanation": reason or "Could not verify this claim.",
+        "evidence": "",
+        "sources": [],
+        "confidence": "Low",
+        "hashtags": "#FactCheck"
+    }
+
+
+def _parse_verdict_json(raw_text: str) -> dict:
+    """Parse a single-claim verdict object from the agent's text output."""
+    text = _strip_json_fences(raw_text)
+    if not text:
+        return _unverified_result("The agent returned an empty response.")
+
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end > start:
+        text = text[start:end + 1]
+
+    try:
+        parsed = json.loads(text)
+    except Exception:
+        return _unverified_result(text)
+
+    if not isinstance(parsed, dict):
+        return _unverified_result(str(parsed))
+
+    if not parsed.get("claim_type"):
+        parsed["claim_type"] = "General"
+    return parsed
+
+
+def _should_attempt_claim_split(user_input: str) -> bool:
+    """Cheap pre-check so ordinary single-claim messages skip the splitter call."""
+    text = (user_input or "").strip()
+    if not text:
+        return False
+
+    # Translation and media-extraction requests use a different flow.
+    if text.startswith("TRANSLATE_ONLY:") or text.startswith("MEDIA_TYPE:"):
+        return False
+
+    non_empty_lines = [line for line in text.splitlines() if line.strip()]
+    if len(non_empty_lines) >= 2:
+        return True
+
+    if re.search(r"(?:^|\s)(?:[-*•]|\d+[.)])\s+", text):
+        return True
+
+    if len(re.findall(r"[.!?।;]", text)) >= 2:
+        return True
+
+    return len(text) > 300
+
+
+async def split_claims(input_text: str, llm) -> list[str]:
+    """Ask Gemini to split a forwarded message into distinct standalone claims."""
+    prompt = CLAIM_SPLIT_PROMPT.format(input_text=input_text)
+    response = await llm.ainvoke(prompt)
+    claims = _parse_json_array(_message_text(response))
+
+    if not claims:
+        return [input_text.strip()] if input_text.strip() else []
+
+    unique_claims = []
+    seen = set()
+    for claim in claims:
+        key = claim.lower()
+        if key not in seen:
+            seen.add(key)
+            unique_claims.append(claim)
+
+    return unique_claims
+
+
+async def _run_agent_verification(user_input: str, llm) -> dict:
+    """Run the existing DeepAgent verification flow for one claim."""
+    global global_mcp_tools
 
     agent = DeepAgent(
         llm=llm,
@@ -175,6 +334,7 @@ async def run_detector_agent(user_input: str) -> dict:
 
     # Retry loop with exponential backoff for transient Gemini 503/429 errors
     max_attempts = 3
+    logger = logging.getLogger("__main__")
     for attempt in range(1, max_attempts + 1):
         try:
             result = await agent.ainvoke({"input": user_input})
@@ -194,3 +354,65 @@ async def run_detector_agent(user_input: str) -> dict:
                 await asyncio.sleep(wait_secs)
             else:
                 raise
+
+
+async def run_detector_agent(user_input: str) -> dict:
+    global global_mcp_client, global_verto_session, global_tavily_session, global_mcp_tools
+    print(f"🚀 [DEEP_AGENT] Called with input: {user_input[:200]}")
+    logger = logging.getLogger("__main__")
+
+    # Reconnect/startup safety check
+    if global_mcp_client is None or global_mcp_tools is None:
+        logger.warning("⚠️ [AGENT] MCP client not initialized. Reconnecting/starting now...")
+        await startup_mcp()
+
+    llm = ChatGoogleGenerativeAI(
+        model="gemini-flash-lite-latest",
+        google_api_key=os.getenv("GOOGLE_API_KEY"),
+        temperature=0.1,
+        max_retries=2,
+    )
+
+    # ── Claim splitting (only for text input that looks multi-claim) ───────────
+    claims = [user_input]
+    if _should_attempt_claim_split(user_input):
+        try:
+            claims = await split_claims(user_input, llm)
+            logger.info(f"🧩 [AGENT] Claim splitter found {len(claims)} claim(s)")
+        except Exception as e:
+            logger.warning(f"⚠️ [AGENT] Claim splitting failed: {str(e)[:120]}. Using single-claim flow.")
+            claims = [user_input]
+
+    # Single claim: keep the exact existing flow and output format.
+    if len(claims) <= 1:
+        return await _run_agent_verification(user_input, llm)
+
+    # Multiple claims: verify each one separately with the same DeepAgent logic.
+    logger.info(f"🧩 [AGENT] Verifying {len(claims)} distinct claims separately...")
+    claim_results = []
+    for index, claim in enumerate(claims, 1):
+        logger.info(f"🧩 [AGENT] Claim {index}/{len(claims)}: {claim[:120]}")
+        try:
+            result = await _run_agent_verification(claim, llm)
+            raw_claim_output = _extract_text_output(result.get("output", ""))
+            parsed_claim = _parse_verdict_json(raw_claim_output)
+        except Exception as e:
+            logger.error(f"❌ [AGENT] Claim {index} verification failed: {str(e)[:120]}")
+            parsed_claim = _unverified_result("This claim could not be verified due to an internal error.")
+
+        claim_entry = {"claim_text": claim}
+        claim_entry.update(parsed_claim)
+        if not claim_entry.get("claim_type"):
+            claim_entry["claim_type"] = "General"
+        claim_entry.setdefault("verdict", "UNVERIFIED")
+        claim_entry.setdefault("explanation", "")
+        claim_entry.setdefault("evidence", "")
+        claim_entry.setdefault("sources", [])
+        claim_entry.setdefault("confidence", "Low")
+        claim_entry.setdefault("hashtags", "#FactCheck")
+        claim_entry["claim_text"] = claim
+        claim_results.append(claim_entry)
+
+    combined = {"multi_claim": True, "claims": claim_results}
+    logger.info(f"✅ [AGENT] Multi-claim verification complete: {len(claim_results)} claims")
+    return {"output": [{"text": json.dumps(combined, ensure_ascii=False)}]}

@@ -11,6 +11,8 @@ activity.log
 
 # Runtime data
 user_languages.json
+user_profiles.json
+claim_tracker.json
 
 # Python
 __pycache__/

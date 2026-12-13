@@ -28,6 +28,12 @@ LANGUAGE_CONFIRMED = {
     "Gujarati": "✅ ભાષા ગુજરાતીમાં સેટ કરી. હવે કોઈ પણ સમાચાર મોકલો, અમે તપાસ કરીશું! 🔍"
 }
 
+LOCALITY_PROMPT = """📍 Which city/area are you in?
+
+Reply with your city or area name (e.g., Indore, Mumbai, Pune)."""
+
+LOCALITY_CONFIRMED = "✅ Locality saved: {locality}. Now send any news to fact-check! 🔍"
+
 
 def is_activation_message(text: str) -> bool:
     text_lower = text.lower().strip()

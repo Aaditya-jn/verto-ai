@@ -14,11 +14,15 @@ from handlers.sandbox_handler import (
     is_activation_message,
     is_language_selection,
     ACTIVATION_REPLY,
-    LANGUAGE_CONFIRMED
+    LANGUAGE_CONFIRMED,
+    LOCALITY_PROMPT,
+    LOCALITY_CONFIRMED
 )
 from handlers.media_handler import download_twilio_media, get_media_category
-from handlers.reply_formatter import format_english_verdict
+from handlers.reply_formatter import format_english_verdict, format_multi_claim_verdict
 from utils.language_store import get_user_language, set_user_language
+from utils.language_store_extended import get_profile, save_profile, get_users_by_locality
+from utils.claim_tracker import track_fake_claim, already_alerted, mark_alerted
 from contextlib import asynccontextmanager
 from utils.logger import log, logger
 from agent.deep_agent import run_detector_agent, startup_mcp, shutdown_mcp
@@ -35,6 +39,9 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 twilio_client = Client(os.getenv("TWILIO_ACCOUNT_SID"), os.getenv("TWILIO_AUTH_TOKEN"))
+
+# Number of reports needed before a locality alert is sent (kept low for the demo)
+THRESHOLD = 2
 
 
 async def check_url_active(url: str, client: httpx.AsyncClient) -> bool:
@@ -78,6 +85,65 @@ def send_whatsapp(to: str, body: str):
     )
 
 
+def _looks_like_locality(text: str) -> bool:
+    """Reject empty, overly long, or URL-bearing replies to the locality prompt."""
+    text = text.strip()
+    if not text or len(text) > 60:
+        return False
+
+    lowered = text.lower()
+    if "http://" in lowered or "https://" in lowered or "www." in lowered:
+        return False
+
+    return len(text.split()) <= 6
+
+
+def alert_locality_users(locality: str, claim_text: str, reporter_phone: str):
+    """Track a fake claim and alert other users in the same locality once THRESHOLD is reached."""
+    count = track_fake_claim(locality, claim_text)
+    logger.info(f"📊 [CLAIM] Fake claim count for '{locality}' is now {count}")
+    log("CLAIM_COUNT", reporter_phone, f"{locality} | count={count} | {claim_text[:80]}")
+
+    if count < THRESHOLD:
+        return
+
+    if already_alerted(locality, claim_text):
+        logger.info(f"🔁 [ALERT] Claim already alerted in '{locality}'; skipping to avoid spam.")
+        log("LOCALITY_ALERT_SKIPPED", reporter_phone, "already_alerted")
+        return
+
+    recipients = get_users_by_locality(locality, exclude_phone=reporter_phone)
+    if not recipients:
+        logger.info(f"📭 [ALERT] No other users found in '{locality}' to alert.")
+        log("LOCALITY_ALERT_SKIPPED", reporter_phone, "no_recipients")
+        return
+
+    preview = claim_text[:100]
+    alert_message = (
+        f"⚠️ Fake News Alert for {locality}\n\n"
+        f"Multiple users have reported this claim as FAKE:\n"
+        f"\"{preview}...\"\n\n"
+        f"Please verify before sharing further."
+    )
+
+    sent = 0
+    for phone in recipients:
+        try:
+            send_whatsapp(phone, alert_message)
+            sent += 1
+            log("LOCALITY_ALERT_SENT", phone, locality)
+        except Exception as e:
+            logger.error(f"❌ [ALERT] Failed to send alert to {phone}: {e}")
+            log("LOCALITY_ALERT_ERROR", phone, str(e))
+
+    if sent:
+        mark_alerted(locality, claim_text)
+        logger.info(f"🚨 [ALERT] Fake news alert sent to {sent}/{len(recipients)} users in '{locality}'.")
+        log("LOCALITY_ALERT_TRIGGERED", reporter_phone, f"{locality} | sent={sent} | {claim_text[:80]}")
+    else:
+        logger.info(f"📭 [ALERT] Alert could not be sent to any user in '{locality}'.")
+
+
 def extract_text_output(output_data) -> str:
     if isinstance(output_data, list):
         if len(output_data) > 0:
@@ -116,22 +182,56 @@ async def webhook(request: Request):
         logger.info("🚀 [AGENT] Starting new analysis workflow")
         log("INCOMING", from_number, body[:100])
 
-        # ── 1. SANDBOX ACTIVATION ──────────────────────────────────────────────────
+        profile = get_profile(from_number)
+
+        # ── 1. LOCALITY RESPONSE (onboarding) ──────────────────────────────────────
+        if profile.get("awaiting_locality"):
+            locality = body.strip()
+            if not _looks_like_locality(locality):
+                send_whatsapp(from_number, LOCALITY_PROMPT)
+                log("LOCALITY_REASKED", from_number, body[:60])
+                return {"status": "locality_prompted"}
+
+            save_profile(from_number, locality=locality, awaiting_locality=False)
+            send_whatsapp(from_number, LOCALITY_CONFIRMED.format(locality=locality))
+            logger.info(f"📍 [LOCALITY] Saved locality '{locality}' for {from_number}")
+            log("LOCALITY_SET", from_number, locality)
+            return {"status": "locality_set"}
+
+        # ── 2. SANDBOX ACTIVATION ──────────────────────────────────────────────────
         if is_activation_message(body):
             send_whatsapp(from_number, ACTIVATION_REPLY)
             log("ACTIVATION", from_number)
             return {"status": "activation_sent"}
 
-        # ── 2. LANGUAGE SELECTION ──────────────────────────────────────────────────
+        # ── 3. LANGUAGE SELECTION + LOCALITY PROMPT ────────────────────────────────
         selected_lang = is_language_selection(body)
         if selected_lang:
             set_user_language(from_number, selected_lang)
+            save_profile(from_number, language=selected_lang, awaiting_locality=True)
             confirmation = LANGUAGE_CONFIRMED.get(selected_lang, f"✅ Language set to {selected_lang}.")
-            send_whatsapp(from_number, confirmation)
+            send_whatsapp(from_number, confirmation + "\n\n" + LOCALITY_PROMPT)
+            logger.info(f"🌐 [LANGUAGE] Language set to '{selected_lang}' for {from_number}")
             log("LANGUAGE_SET", from_number, selected_lang)
+            log("LOCALITY_ASKED", from_number, "after_language_selection")
             return {"status": "language_set"}
 
-        # ── 3. BUILD AGENT INPUT ───────────────────────────────────────────────────
+        # ── 4. BACKWARD-COMPATIBLE LOCALITY PROMPT ─────────────────────────────────
+        if not profile:
+            saved_lang = get_user_language(from_number)
+            save_profile(from_number, language=saved_lang, awaiting_locality=True)
+            send_whatsapp(from_number, LOCALITY_PROMPT)
+            logger.info(f"📍 [LOCALITY] Prompted existing user {from_number} for locality")
+            log("LOCALITY_ASKED", from_number, "backward_compat")
+            return {"status": "locality_prompted"}
+        elif not profile.get("locality"):
+            save_profile(from_number, awaiting_locality=True)
+            send_whatsapp(from_number, LOCALITY_PROMPT)
+            logger.info(f"📍 [LOCALITY] Profile for {from_number} has no locality; prompting")
+            log("LOCALITY_ASKED", from_number, "missing_locality")
+            return {"status": "locality_prompted"}
+
+        # ── 5. BUILD AGENT INPUT ───────────────────────────────────────────────────
         if num_media > 0 and media_url:
             category = get_media_category(media_type)
             if category == "audio":
@@ -155,7 +255,7 @@ async def webhook(request: Request):
         logger.info(f"📋 [AGENT] Input: [ORIGINAL_USER_CONTENT_START] {body if body else agent_input} [ORIGINAL_USER_CONTENT_END]")
         print(f"🤖 [AGENT] Starting analysis for: {agent_input[:100]}")
 
-        # ── 4. RUN DEEPAGENT ───────────────────────────────────────────────────────
+        # ── 6. RUN DEEPAGENT ───────────────────────────────────────────────────────
         try:
             result = await asyncio.wait_for(run_detector_agent(agent_input), timeout=90)
             raw_output = extract_text_output(result.get("output", ""))
@@ -166,35 +266,44 @@ async def webhook(request: Request):
             log("TIMEOUT", from_number)
             return {"status": "timeout"}
 
-        # ── 5. PARSE AGENT OUTPUT ──────────────────────────────────────────────────
+        # ── 7. PARSE AGENT OUTPUT ──────────────────────────────────────────────────
+        verdict = "UNVERIFIED"
         try:
             clean = raw_output.strip().strip("```json").strip("```").strip()
             parsed = json.loads(clean)
-            verdict = parsed.get("verdict", "UNVERIFIED")
-            logger.info(f"✅ [AGENT] Verdict generated: {verdict}")
 
-            # Verify and filter sources to ensure no 404s are sent
-            sources = await filter_sources_alive(parsed.get("sources", []))
+            if parsed.get("multi_claim") and isinstance(parsed.get("claims"), list) and parsed["claims"]:
+                claims = parsed["claims"]
+                verdict = "MULTI_CLAIM"
+                logger.info(f"✅ [AGENT] Multi-claim verdict generated for {len(claims)} claims")
+                english_reply = format_multi_claim_verdict(claims)
+            else:
+                verdict = parsed.get("verdict", "UNVERIFIED")
+                logger.info(f"✅ [AGENT] Verdict generated: {verdict}")
 
-            english_reply = format_english_verdict(
-                verdict=verdict,
-                explanation=parsed.get("explanation", ""),
-                evidence=parsed.get("evidence", ""),
-                sources=sources,
-                confidence=parsed.get("confidence", "Low"),
-                hashtags=parsed.get("hashtags", "#FactCheck")
-            )
+                # Verify and filter sources to ensure no 404s are sent
+                sources = await filter_sources_alive(parsed.get("sources", []))
+
+                english_reply = format_english_verdict(
+                    verdict=verdict,
+                    explanation=parsed.get("explanation", ""),
+                    evidence=parsed.get("evidence", ""),
+                    sources=sources,
+                    confidence=parsed.get("confidence", "Low"),
+                    hashtags=parsed.get("hashtags", "#FactCheck"),
+                    claim_type=parsed.get("claim_type", "General")
+                )
         except Exception:
             english_reply = raw_output if raw_output else "Could not analyze this news. Please try again."
             logger.info("✅ [AGENT] Verdict generated: UNVERIFIED")
 
-        # ── 6. SEND ENGLISH REPLY ──────────────────────────────────────────────────
+        # ── 8. SEND ENGLISH REPLY ──────────────────────────────────────────────────
         print(f"📤 [TWILIO] Sending reply to {from_number}")
         send_whatsapp(from_number, english_reply)
         logger.info(f"📤 [AGENT] Reply sent to {from_number}")
         log("REPLY_SENT_EN", from_number, english_reply[:100])
 
-        # ── 7. TRANSLATE + SEND IN USER LANGUAGE ──────────────────────────────────
+        # ── 9. TRANSLATE + SEND IN USER LANGUAGE ──────────────────────────────────
         user_lang = get_user_language(from_number)
         if user_lang != "English":
             try:
@@ -210,6 +319,21 @@ async def webhook(request: Request):
                     log("REPLY_SENT_TRANSLATED", from_number, user_lang)
             except Exception as e:
                 log("TRANSLATE_ERROR", from_number, str(e))
+
+        # ── 10. LOCALITY-BASED FAKE NEWS ALERTS ───────────────────────────────────
+        if str(verdict).strip().upper() == "FAKE":
+            user_profile = get_profile(from_number)
+            locality = user_profile.get("locality")
+            claim_text = body.strip()
+
+            if not locality:
+                logger.info(f"📍 [LOCALITY] No locality saved for {from_number}; skipping locality alert.")
+                log("LOCALITY_ALERT_SKIPPED", from_number, "no_locality")
+            elif not claim_text:
+                logger.info(f"📍 [LOCALITY] Empty claim text for {from_number}; skipping locality alert.")
+                log("LOCALITY_ALERT_SKIPPED", from_number, "empty_claim")
+            else:
+                alert_locality_users(locality, claim_text, from_number)
 
         return {"status": "done"}
 
