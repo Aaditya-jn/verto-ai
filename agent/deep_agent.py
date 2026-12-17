@@ -22,6 +22,9 @@ global_mcp_tools = None
 
 TAVILY_MCP_URL = "https://mcp.tavily.com/mcp/?tavilyApiKey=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"
 
+# DeepAgent/LangChain verbose output is useful only while debugging.
+AGENT_VERBOSE = os.getenv("AGENT_VERBOSE", "false").lower() in ("1", "true", "yes", "on")
+
 SYSTEM_PROMPT = """
 You are Verto AI, an expert multilingual fake news detection agent.
 
@@ -106,7 +109,7 @@ async def startup_mcp():
     logger.info("🔗 [MCP] Initializing persistent MultiServerMCPClient (verto + Tavily)...")
 
     mcp_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "mcp_server.py"))
-    print(f"🔗 [MCP] Spawning verto MCP server from: {mcp_path}")
+    logger.debug(f"🔗 [MCP] Spawning verto MCP server from: {mcp_path}")
 
     global_mcp_client = MultiServerMCPClient({
         "verto-mcp": {
@@ -114,7 +117,9 @@ async def startup_mcp():
             "args": ["-u", mcp_path],
             "transport": "stdio",
             "env": {
-                "PYTHONDONTWRITEBYTECODE": "1"
+                "PYTHONDONTWRITEBYTECODE": "1",
+                "FASTMCP_SHOW_SERVER_BANNER": "false",
+                "FASTMCP_CHECK_FOR_UPDATES": "off",
             }
         },
         "tavily": {
@@ -158,7 +163,11 @@ async def shutdown_mcp():
                 await ctx.__aexit__(None, None, None)
                 logger.info(f"✅ [MCP] {name} session closed.")
             except Exception as e:
-                logger.error(f"⚠️ [MCP] Error closing {name} session: {e}")
+                # AnyIO raises this benign race during shutdown; it is not an app failure.
+                if "cancel scope" in str(e).lower():
+                    logger.debug(f"⚠️ [MCP] {name} session closed with shutdown race: {e}")
+                else:
+                    logger.error(f"⚠️ [MCP] Error closing {name} session: {e}")
 
     global_mcp_client = None
     global_verto_session_ctx = None
@@ -329,7 +338,7 @@ async def _run_agent_verification(user_input: str, llm) -> dict:
         tools=global_mcp_tools,
         system_prompt=SYSTEM_PROMPT,
         max_iterations=10,
-        verbose=True
+        verbose=AGENT_VERBOSE
     )
 
     # Retry loop with exponential backoff for transient Gemini 503/429 errors
@@ -358,8 +367,8 @@ async def _run_agent_verification(user_input: str, llm) -> dict:
 
 async def run_detector_agent(user_input: str) -> dict:
     global global_mcp_client, global_verto_session, global_tavily_session, global_mcp_tools
-    print(f"🚀 [DEEP_AGENT] Called with input: {user_input[:200]}")
     logger = logging.getLogger("__main__")
+    logger.debug(f"🚀 [DEEP_AGENT] Called with input: {user_input[:200]}")
 
     # Reconnect/startup safety check
     if global_mcp_client is None or global_mcp_tools is None:

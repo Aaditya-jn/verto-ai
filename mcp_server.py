@@ -2,6 +2,7 @@
 import os
 import json
 import time
+import logging
 import fitz
 import cv2
 import PIL.Image
@@ -14,6 +15,10 @@ from fastmcp import FastMCP
 from dotenv import load_dotenv
 
 load_dotenv()
+
+# Keep MCP protocol chatter out of the backend terminal.
+for _name in ("fastmcp", "mcp", "httpx", "httpcore"):
+    logging.getLogger(_name).setLevel(logging.WARNING)
 
 # ── Main Gemini client (image, video, document, translation only) ──────────────
 client = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"))
@@ -183,4 +188,4 @@ def translate_text(text: str, target_language: str) -> str:
 
 
 if __name__ == "__main__":
-    mcp.run(transport="stdio")
+    mcp.run(transport="stdio", show_banner=False)
