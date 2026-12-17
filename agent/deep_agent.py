@@ -1,5 +1,6 @@
 # agent/deep_agent.py
 import os
+import sys
 import re
 import json
 from dotenv import load_dotenv
@@ -113,10 +114,11 @@ async def startup_mcp():
 
     global_mcp_client = MultiServerMCPClient({
         "verto-mcp": {
-            "command": "/home/aaditya/Desktop/verto_ai/verto_ai/venv/bin/python",
+            "command": sys.executable,
             "args": ["-u", mcp_path],
             "transport": "stdio",
             "env": {
+                **os.environ,
                 "PYTHONDONTWRITEBYTECODE": "1",
                 "FASTMCP_SHOW_SERVER_BANNER": "false",
                 "FASTMCP_CHECK_FOR_UPDATES": "off",
