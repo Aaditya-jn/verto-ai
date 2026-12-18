@@ -250,7 +250,7 @@ async def webhook(request: Request):
 
         # ── 6. RUN DEEPAGENT ───────────────────────────────────────────────────────
         try:
-            result = await asyncio.wait_for(run_detector_agent(agent_input), timeout=90)
+            result = await asyncio.wait_for(run_detector_agent(agent_input), timeout=180)
             raw_output = extract_text_output(result.get("output", ""))
             logger.debug(f"✅ [AGENT] Raw result: {raw_output}")
         except asyncio.TimeoutError:
