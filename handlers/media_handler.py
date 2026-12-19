@@ -1,5 +1,6 @@
 # handlers/media_handler.py
 import os
+import uuid
 import requests
 
 MIME_TO_EXT = {
@@ -19,7 +20,7 @@ def download_twilio_media(media_url: str, mime_type: str) -> str:
     sid = os.getenv("TWILIO_ACCOUNT_SID")
     token = os.getenv("TWILIO_AUTH_TOKEN")
     ext = MIME_TO_EXT.get(mime_type, ".bin")
-    local_path = f"/tmp/verto_media{ext}"
+    local_path = f"/tmp/verto_media_{uuid.uuid4().hex}{ext}"
     response = requests.get(media_url, auth=(sid, token), timeout=30)
     with open(local_path, "wb") as f:
         f.write(response.content)

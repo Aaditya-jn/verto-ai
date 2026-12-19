@@ -6,19 +6,29 @@ load_dotenv()
 
 import asyncio
 import logging
+import traceback
+from typing import Awaitable, Callable
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from twilio.rest import Client
 
 from handlers.sandbox_handler import (
     is_activation_message,
     is_language_selection,
     ACTIVATION_REPLY,
+    TELEGRAM_ACTIVATION_REPLY,
     LANGUAGE_CONFIRMED,
     LOCALITY_PROMPT,
     LOCALITY_CONFIRMED
 )
 from handlers.media_handler import download_twilio_media, get_media_category
+from handlers.telegram_handler import (
+    TELEGRAM_MAX_FILE_BYTES,
+    download_telegram_media,
+    extract_telegram_payload,
+    send_telegram_message,
+    send_telegram_typing,
+)
 from handlers.reply_formatter import format_english_verdict, format_multi_claim_verdict
 from utils.language_store import get_user_language, set_user_language
 from utils.language_store_extended import get_profile, save_profile, get_users_by_locality
@@ -158,6 +168,84 @@ def extract_text_output(output_data) -> str:
     return str(output_data)
 
 
+async def process_fact_check(
+    user_key: str,
+    body: str,
+    agent_input: str,
+    send_reply: Callable[[str], Awaitable[None]],
+    on_before_agent: Callable[[], Awaitable[None]] | None = None,
+) -> str:
+    """Shared fact-check, formatting, and translation pipeline for all messaging channels."""
+    if on_before_agent:
+        await on_before_agent()
+
+    logger.debug(f"📋 [AGENT] Input: [ORIGINAL_USER_CONTENT_START] {body if body else agent_input} [ORIGINAL_USER_CONTENT_END]")
+
+    # ── RUN DEEPAGENT ──────────────────────────────────────────────────────────
+    try:
+        result = await asyncio.wait_for(run_detector_agent(agent_input), timeout=180)
+        raw_output = extract_text_output(result.get("output", ""))
+        logger.debug(f"✅ [AGENT] Raw result: {raw_output}")
+    except asyncio.TimeoutError:
+        await send_reply("⚠️ Analysis timed out. Please try again with a shorter news snippet.")
+        log("TIMEOUT", user_key)
+        return "timeout"
+
+    # ── PARSE AGENT OUTPUT ─────────────────────────────────────────────────────
+    verdict = "UNVERIFIED"
+    try:
+        clean = raw_output.strip().strip("```json").strip("```").strip()
+        parsed = json.loads(clean)
+
+        if parsed.get("multi_claim") and isinstance(parsed.get("claims"), list) and parsed["claims"]:
+            claims = parsed["claims"]
+            verdict = "MULTI_CLAIM"
+            logger.info(f"✅ [AGENT] Multi-claim verdict generated for {len(claims)} claims")
+            english_reply = format_multi_claim_verdict(claims)
+        else:
+            verdict = parsed.get("verdict", "UNVERIFIED")
+            logger.info(f"✅ [AGENT] Verdict generated: {verdict}")
+
+            # Verify and filter sources to ensure no 404s are sent
+            sources = await filter_sources_alive(parsed.get("sources", []))
+
+            english_reply = format_english_verdict(
+                verdict=verdict,
+                explanation=parsed.get("explanation", ""),
+                evidence=parsed.get("evidence", ""),
+                sources=sources,
+                confidence=parsed.get("confidence", "Low"),
+                hashtags=parsed.get("hashtags", "#FactCheck"),
+                claim_type=parsed.get("claim_type", "General")
+            )
+    except Exception:
+        english_reply = raw_output if raw_output else "Could not analyze this news. Please try again."
+        logger.info("✅ [AGENT] Verdict generated: UNVERIFIED")
+
+    # ── SEND ENGLISH REPLY ─────────────────────────────────────────────────────
+    await send_reply(english_reply)
+    logger.info(f"📤 [AGENT] Reply sent to {user_key}")
+    log("REPLY_SENT_EN", user_key, " ".join(english_reply.split())[:100])
+
+    # ── TRANSLATE + SEND IN USER LANGUAGE ──────────────────────────────────────
+    user_lang = get_user_language(user_key)
+    if user_lang != "English":
+        try:
+            translate_result = await asyncio.wait_for(
+                run_detector_agent(f"TRANSLATE_ONLY:{english_reply} TARGET_LANGUAGE:{user_lang}"),
+                timeout=30
+            )
+            translated = extract_text_output(translate_result.get("output", "")).strip()
+            if translated:
+                await send_reply(translated)
+                logger.info(f"📤 [AGENT] Reply sent to {user_key}")
+                log("REPLY_SENT_TRANSLATED", user_key, user_lang)
+        except Exception as e:
+            log("TRANSLATE_ERROR", user_key, str(e))
+
+    return verdict
+
+
 @app.post("/test")
 async def test_webhook(request: Request):
     form = await request.form()
@@ -175,8 +263,10 @@ async def webhook(request: Request):
     media_url = form.get("MediaUrl0", "")
     media_type = form.get("MediaContentType0", "")
 
+    async def _reply(text: str):
+        await asyncio.to_thread(send_whatsapp, from_number, text)
+
     try:
-        import traceback
         log("WEBHOOK_RECEIVED", from_number, f"Body: {' '.join(body.split())}, Media: {num_media}")
 
         # Locality onboarding disabled for submission.
@@ -246,69 +336,10 @@ async def webhook(request: Request):
             send_whatsapp(from_number, "Please send a news headline, image, video, or PDF to fact-check.")
             return {"status": "empty"}
 
-        logger.debug(f"📋 [AGENT] Input: [ORIGINAL_USER_CONTENT_START] {body if body else agent_input} [ORIGINAL_USER_CONTENT_END]")
-
-        # ── 6. RUN DEEPAGENT ───────────────────────────────────────────────────────
-        try:
-            result = await asyncio.wait_for(run_detector_agent(agent_input), timeout=180)
-            raw_output = extract_text_output(result.get("output", ""))
-            logger.debug(f"✅ [AGENT] Raw result: {raw_output}")
-        except asyncio.TimeoutError:
-            send_whatsapp(from_number, "⚠️ Analysis timed out. Please try again with a shorter news snippet.")
-            log("TIMEOUT", from_number)
+        # ── 6-9. RUN SHARED FACT-CHECK PIPELINE ────────────────────────────────────
+        verdict = await process_fact_check(from_number, body, agent_input, _reply)
+        if verdict == "timeout":
             return {"status": "timeout"}
-
-        # ── 7. PARSE AGENT OUTPUT ──────────────────────────────────────────────────
-        verdict = "UNVERIFIED"
-        try:
-            clean = raw_output.strip().strip("```json").strip("```").strip()
-            parsed = json.loads(clean)
-
-            if parsed.get("multi_claim") and isinstance(parsed.get("claims"), list) and parsed["claims"]:
-                claims = parsed["claims"]
-                verdict = "MULTI_CLAIM"
-                logger.info(f"✅ [AGENT] Multi-claim verdict generated for {len(claims)} claims")
-                english_reply = format_multi_claim_verdict(claims)
-            else:
-                verdict = parsed.get("verdict", "UNVERIFIED")
-                logger.info(f"✅ [AGENT] Verdict generated: {verdict}")
-
-                # Verify and filter sources to ensure no 404s are sent
-                sources = await filter_sources_alive(parsed.get("sources", []))
-
-                english_reply = format_english_verdict(
-                    verdict=verdict,
-                    explanation=parsed.get("explanation", ""),
-                    evidence=parsed.get("evidence", ""),
-                    sources=sources,
-                    confidence=parsed.get("confidence", "Low"),
-                    hashtags=parsed.get("hashtags", "#FactCheck"),
-                    claim_type=parsed.get("claim_type", "General")
-                )
-        except Exception:
-            english_reply = raw_output if raw_output else "Could not analyze this news. Please try again."
-            logger.info("✅ [AGENT] Verdict generated: UNVERIFIED")
-
-        # ── 8. SEND ENGLISH REPLY ──────────────────────────────────────────────────
-        send_whatsapp(from_number, english_reply)
-        logger.info(f"📤 [AGENT] Reply sent to {from_number}")
-        log("REPLY_SENT_EN", from_number, " ".join(english_reply.split())[:100])
-
-        # ── 9. TRANSLATE + SEND IN USER LANGUAGE ──────────────────────────────────
-        user_lang = get_user_language(from_number)
-        if user_lang != "English":
-            try:
-                translate_result = await asyncio.wait_for(
-                    run_detector_agent(f"TRANSLATE_ONLY:{english_reply} TARGET_LANGUAGE:{user_lang}"),
-                    timeout=30
-                )
-                translated = extract_text_output(translate_result.get("output", "")).strip()
-                if translated:
-                    send_whatsapp(from_number, translated)
-                    logger.info(f"📤 [AGENT] Reply sent to {from_number}")
-                    log("REPLY_SENT_TRANSLATED", from_number, user_lang)
-            except Exception as e:
-                log("TRANSLATE_ERROR", from_number, str(e))
 
         # ── 10. LOCALITY-BASED FAKE NEWS ALERTS ───────────────────────────────────
         # Locality alerts disabled for submission.
@@ -334,6 +365,94 @@ async def webhook(request: Request):
         log("ERROR", from_number, traceback.format_exc())
         try:
             send_whatsapp(from_number, "⚠️ Something went wrong on the server. Please try again later.")
-        except:
-            pass # Failsafe
+        except Exception:
+            pass  # Failsafe
         return {"status": "error"}
+
+
+async def _handle_telegram_payload(payload: dict) -> None:
+    """Process a normalized Telegram message in the background."""
+    chat_id = payload["chat_id"]
+    user_key = payload["user_key"]
+    body = payload["text"]
+    media_file_id = payload["media_file_id"]
+    media_category = payload["media_category"]
+    default_ext = payload["default_ext"]
+    file_size = payload["file_size"]
+
+    async def _reply(text: str):
+        await send_telegram_message(chat_id, text)
+
+    try:
+        log("TELEGRAM_WEBHOOK_RECEIVED", user_key, f"Body: {' '.join(body.split())}, Media: {media_category or 'none'}")
+
+        if not media_file_id and is_activation_message(body):
+            await _reply(TELEGRAM_ACTIVATION_REPLY)
+            log("ACTIVATION", user_key)
+            return
+
+        selected_lang = is_language_selection(body) if not media_file_id else None
+        if selected_lang:
+            set_user_language(user_key, selected_lang)
+            confirmation = LANGUAGE_CONFIRMED.get(selected_lang, f"✅ Language set to {selected_lang}.")
+            await _reply(confirmation)
+            logger.info(f"🌐 [LANGUAGE] Language set to '{selected_lang}' for {user_key}")
+            log("LANGUAGE_SET", user_key, selected_lang)
+            return
+
+        if media_file_id:
+            if media_category == "audio":
+                await _reply("⚠️ Audio messages are not supported yet. Please send text, image, video, or PDF.")
+                return
+            if media_category == "unknown":
+                await _reply("⚠️ Unsupported file type. Please send text, image, video, or PDF.")
+                return
+            if file_size and file_size > TELEGRAM_MAX_FILE_BYTES:
+                await _reply("⚠️ This file exceeds Telegram's 20 MB bot limit. Please send a shorter clip or smaller file.")
+                return
+
+            await send_telegram_typing(chat_id)
+            try:
+                file_path = await download_telegram_media(media_file_id, default_ext)
+            except ValueError as size_err:
+                await _reply(f"⚠️ {size_err}")
+                return
+            logger.info(f"📁 [AGENT] Telegram media received ({media_category}): {file_path}")
+            agent_input = f"MEDIA_TYPE:{media_category} PATH:{file_path} TEXT:{body}"
+        elif body:
+            agent_input = body
+        else:
+            await _reply("Please send a news headline, image, video, or PDF to fact-check.")
+            return
+
+        await process_fact_check(
+            user_key=user_key,
+            body=body,
+            agent_input=agent_input,
+            send_reply=_reply,
+            on_before_agent=lambda: send_telegram_typing(chat_id),
+        )
+    except Exception as e:
+        logger.error(f"❌ [TELEGRAM ERROR] {str(e)}")
+        logger.debug(traceback.format_exc())
+        log("ERROR", user_key, traceback.format_exc())
+        try:
+            await _reply("⚠️ Something went wrong on the server. Please try again later.")
+        except Exception:
+            pass
+
+
+@app.post("/telegram/webhook")
+async def telegram_webhook(request: Request):
+    expected_secret = os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()
+    if expected_secret:
+        received_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+        if received_secret != expected_secret:
+            raise HTTPException(status_code=403, detail="Invalid Telegram webhook secret")
+
+    update = await request.json()
+    payload = extract_telegram_payload(update)
+    if payload:
+        asyncio.create_task(_handle_telegram_payload(payload))
+
+    return {"ok": True}

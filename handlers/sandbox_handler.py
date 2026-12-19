@@ -1,11 +1,23 @@
 # handlers/sandbox_handler.py
 
-ACTIVATION_KEYWORDS = ["join", "hello", "hi", "start", "hey", "helo", "नमस्ते", "namaste"]
+ACTIVATION_KEYWORDS = ["join", "hello", "hi", "start", "/start", "hey", "helo", "नमस्ते", "namaste"]
 
 ACTIVATION_REPLY = """Verto AI Sandbox: ✅ You are all set! The sandbox can now send/receive messages from whatsapp:+14155238886. Reply stop to leave the sandbox any time.
 
 Additionally the default language for conversation is English 
 Here are the currently supported languages you can choose from these:
+
+1. Hindi
+2. Marathi
+3. Gujarati
+
+Reply with 1, 2, or 3 to switch your language. Otherwise, just send any news to fact-check! 🔍"""
+
+TELEGRAM_ACTIVATION_REPLY = """🛡️ Welcome to Verto AI!
+
+Send any news headline, image, short video, or PDF document and I will fact-check it for you.
+
+The default language is English. You can also choose a regional language:
 
 1. Hindi
 2. Marathi
