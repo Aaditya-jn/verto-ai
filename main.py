@@ -33,6 +33,7 @@ from handlers.reply_formatter import format_english_verdict, format_multi_claim_
 from utils.language_store import get_user_language, set_user_language
 from utils.language_store_extended import get_profile, save_profile, get_users_by_locality
 from utils.claim_tracker import track_fake_claim, already_alerted, mark_alerted
+from utils.user_tracker import record_user, get_user_stats, seed_from_activity_log
 from contextlib import asynccontextmanager
 from utils.logger import log, logger
 from agent.deep_agent import run_detector_agent, startup_mcp, shutdown_mcp
@@ -40,7 +41,8 @@ from agent.deep_agent import run_detector_agent, startup_mcp, shutdown_mcp
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # startup: initialize MCP client once
+    # startup: backfill historical users and initialize MCP client once
+    seed_from_activity_log()
     await startup_mcp()
     yield
     # shutdown: close MCP client
@@ -274,6 +276,12 @@ async def process_fact_check(
     return verdict
 
 
+@app.get("/stats")
+async def user_stats():
+    """Return unique user counts across WhatsApp and Telegram."""
+    return get_user_stats()
+
+
 @app.post("/test")
 async def test_webhook(request: Request):
     form = await request.form()
@@ -296,6 +304,7 @@ async def webhook(request: Request):
 
     try:
         log("WEBHOOK_RECEIVED", from_number, f"Body: {' '.join(body.split())}, Media: {num_media}")
+        record_user(from_number)
 
         # Locality onboarding disabled for submission.
         profile = {}
@@ -431,6 +440,7 @@ async def _handle_telegram_payload(payload: dict) -> None:
 
     try:
         log("TELEGRAM_WEBHOOK_RECEIVED", user_key, f"Body: {' '.join(body.split())}, Media: {media_category or 'none'}")
+        record_user(user_key)
 
         if not media_file_id and is_activation_message(body):
             await _reply(TELEGRAM_ACTIVATION_REPLY)

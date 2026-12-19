@@ -13,6 +13,7 @@ activity.log
 user_languages.json
 user_profiles.json
 claim_tracker.json
+users.json
 
 # Python
 __pycache__/

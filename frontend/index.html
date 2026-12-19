@@ -14,10 +14,13 @@
         rel="stylesheet">
     <!-- Lightweight QR Code Generator -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+    <script src="asmr-background.js" defer></script>
     <script src="script.js" defer></script>
 </head>
 
 <body>
+    <canvas id="asmr-bg-canvas" aria-hidden="true"></canvas>
+    <div id="asmr-cursor" aria-hidden="true"></div>
     <header class="hero">
         <div class="container">
             <div class="hero-top">
@@ -25,7 +28,7 @@
                     <div class="brand-mark" aria-hidden="true">
                         <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
                             <path d="M18 3L5 8.5V17.5C5 25.4 10.5 32.1 18 34C25.5 32.1 31 25.4 31 17.5V8.5L18 3Z"
-                                fill="#E64A19" fill-opacity="0.16" stroke="#E64A19" stroke-width="2.2" />
+                                fill="#B4DCFF" fill-opacity="0.12" stroke="#B4DCFF" stroke-width="2.2" />
                             <path d="M12.5 18.2L16.3 22L24 14" stroke="#FFFFFF" stroke-width="2.5"
                                 stroke-linecap="round" stroke-linejoin="round" />
                         </svg>

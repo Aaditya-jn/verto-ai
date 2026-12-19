@@ -1,18 +1,21 @@
 :root {
-    --primary-color: #E64A19;
-    --primary-dark: #D84315;
-    --accent-color: #FF5722;
+    --primary-color: #b4dcff;
+    --primary-dark: #8ec5fc;
+    --accent-color: #93c5fd;
     --whatsapp-color: #25D366;
     --whatsapp-dark: #1EBE5D;
     --telegram-color: #2AABEE;
     --telegram-dark: #229ED9;
-    --text-color: #ffffff;
-    --text-muted: #b8b8b8;
-    --bg-color: #222222;
-    --bg-darker: #181818;
-    --card-bg: #2c2c2c;
-    --border-color: #3d3d3d;
+    --text-color: #f4f7fb;
+    --text-muted: #9aa4b2;
+    --bg-color: #0a0a0c;
+    --bg-darker: #0a0a0c;
+    --card-bg: rgba(16, 18, 24, 0.62);
+    --border-color: rgba(255, 255, 255, 0.09);
+    --glass-highlight: rgba(180, 220, 255, 0.28);
     --font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --mouse-x: -100px;
+    --mouse-y: -100px;
 }
 
 * {
@@ -28,8 +31,39 @@ html {
 body {
     font-family: var(--font-family);
     color: var(--text-color);
-    background-color: var(--bg-color);
+    background-color: #0a0a0c;
     line-height: 1.6;
+}
+
+#asmr-bg-canvas {
+    position: fixed;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+    background: #0a0a0c;
+}
+
+#asmr-cursor {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    pointer-events: none;
+    transition: transform 75ms ease-out;
+    z-index: 9999;
+    transform: translate(calc(var(--mouse-x, -100px) - 50%), calc(var(--mouse-y, -100px) - 50%));
+}
+
+@media (hover: none) and (pointer: coarse) {
+    #asmr-cursor {
+        display: none;
+    }
 }
 
 .container {
@@ -40,9 +74,10 @@ body {
 
 /* Header / Top Nav */
 .hero {
+    position: relative;
+    z-index: 1;
     padding: 28px 0 84px;
-    background: radial-gradient(circle at 85% 20%, rgba(230, 74, 25, 0.14), transparent 45%),
-        linear-gradient(135deg, #222222 0%, #161616 100%);
+    background: radial-gradient(circle at 82% 18%, rgba(180, 220, 255, 0.08), transparent 48%);
     min-height: 92vh;
     display: flex;
     flex-direction: column;
@@ -105,14 +140,15 @@ body {
     gap: 7px;
     padding: 7px 13px;
     border-radius: 6px;
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(255, 255, 255, 0.04);
     border: 1px solid var(--border-color);
+    backdrop-filter: blur(10px);
     color: #ffffff !important;
 }
 
 .nav-github:hover {
-    background: rgba(255, 255, 255, 0.12);
-    border-color: #666666;
+    background: rgba(180, 220, 255, 0.1);
+    border-color: var(--glass-highlight);
 }
 
 .nav-github svg {
@@ -174,9 +210,10 @@ body {
 .pill {
     font-size: 0.8rem;
     font-weight: 500;
-    color: #dddddd;
-    background: rgba(255, 255, 255, 0.06);
+    color: #dbe6f5;
+    background: rgba(255, 255, 255, 0.03);
     border: 1px solid var(--border-color);
+    backdrop-filter: blur(8px);
     padding: 6px 12px;
     border-radius: 4px;
 }
@@ -215,25 +252,27 @@ body {
 }
 
 .btn-primary {
-    background-color: var(--primary-color);
-    color: #ffffff;
-    box-shadow: 0 6px 20px rgba(230, 74, 25, 0.35);
+    background-color: #f0f5ff;
+    color: #0a0a0c;
+    box-shadow: 0 6px 24px rgba(180, 220, 255, 0.18);
 }
 
 .btn-primary:hover {
-    background-color: var(--primary-dark);
+    background-color: #ffffff;
+    box-shadow: 0 8px 28px rgba(180, 220, 255, 0.3);
     transform: translateY(-2px);
 }
 
 .btn-secondary {
-    background-color: transparent;
-    color: #ffffff;
-    border: 1px solid #555555;
+    background-color: rgba(255, 255, 255, 0.03);
+    color: #f4f7fb;
+    border: 1px solid var(--border-color);
+    backdrop-filter: blur(10px);
 }
 
 .btn-secondary:hover {
-    background-color: rgba(255, 255, 255, 0.08);
-    border-color: #ffffff;
+    background-color: rgba(180, 220, 255, 0.08);
+    border-color: var(--glass-highlight);
 }
 
 .btn-whatsapp {
@@ -271,24 +310,31 @@ body {
 .channel-card {
     background: var(--card-bg);
     border: 1px solid var(--border-color);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
     border-radius: 12px;
     padding: 24px;
     display: flex;
     flex-direction: column;
     align-items: center;
     text-align: center;
-    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    transition: border-color 0.25s ease, transform 0.25s ease;
+}
+
+.channel-card:hover {
+    border-color: rgba(255, 255, 255, 0.18);
 }
 
 .channel-priority {
-    background: linear-gradient(180deg, #323232 0%, #282828 100%);
-    border: 1.5px solid rgba(37, 211, 102, 0.55);
-    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(230, 74, 25, 0.2);
+    background: linear-gradient(180deg, rgba(22, 26, 34, 0.78) 0%, rgba(12, 14, 18, 0.72) 100%);
+    border: 1px solid rgba(37, 211, 102, 0.45);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 24px rgba(37, 211, 102, 0.08);
 }
 
 .channel-secondary {
-    background: #262626;
-    border-color: #383838;
+    background: rgba(14, 16, 22, 0.6);
+    border-color: var(--border-color);
 }
 
 .card-header {
@@ -352,9 +398,9 @@ body {
     letter-spacing: 0.8px;
     padding: 4px 9px;
     border-radius: 999px;
-    background: rgba(230, 74, 25, 0.18);
-    color: #ff8a65;
-    border: 1px solid rgba(230, 74, 25, 0.45);
+    background: rgba(180, 220, 255, 0.12);
+    color: #b4dcff;
+    border: 1px solid rgba(180, 220, 255, 0.35);
     white-space: nowrap;
 }
 
@@ -370,7 +416,7 @@ body {
     background: #ffffff;
     border-radius: 10px;
     padding: 12px;
-    border: 2px solid #555555;
+    border: 1px solid rgba(255, 255, 255, 0.22);
     overflow: hidden;
     display: flex;
     align-items: center;
@@ -436,8 +482,8 @@ body {
 }
 
 code {
-    background: rgba(255, 255, 255, 0.1);
-    color: #ffab91;
+    background: rgba(180, 220, 255, 0.1);
+    color: #b4dcff;
     padding: 2px 6px;
     border-radius: 4px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -455,9 +501,11 @@ code {
 
 /* Capabilities Section */
 .capabilities {
+    position: relative;
+    z-index: 1;
     padding: 88px 0;
-    background-color: var(--bg-darker);
-    border-top: 1px solid #2a2a2a;
+    background-color: transparent;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .section-heading {
@@ -479,16 +527,19 @@ code {
 }
 
 .cap-card {
-    background: #232323;
-    border: 1px solid #333333;
+    background: rgba(16, 18, 24, 0.58);
+    border: 1px solid var(--border-color);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     border-radius: 10px;
     padding: 26px;
-    transition: transform 0.25s ease, border-color 0.25s ease;
+    transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
 
 .cap-card:hover {
     transform: translateY(-4px);
-    border-color: rgba(230, 74, 25, 0.5);
+    border-color: var(--glass-highlight);
+    box-shadow: 0 12px 32px rgba(180, 220, 255, 0.08);
 }
 
 .cap-icon {
@@ -664,9 +715,11 @@ code {
 
 /* Workflow Section */
 .workflow {
+    position: relative;
+    z-index: 1;
     padding: 88px 0;
-    background-color: var(--bg-darker);
-    border-top: 1px solid #2a2a2a;
+    background-color: transparent;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .steps-grid {
@@ -676,22 +729,25 @@ code {
 }
 
 .step-card {
-    background: #232323;
-    border: 1px solid #333333;
+    background: rgba(16, 18, 24, 0.58);
+    border: 1px solid var(--border-color);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     border-radius: 10px;
     padding: 30px 26px;
-    transition: transform 0.25s ease, border-color 0.25s ease;
+    transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
 
 .step-card:hover {
     transform: translateY(-4px);
-    border-color: rgba(230, 74, 25, 0.5);
+    border-color: var(--glass-highlight);
+    box-shadow: 0 12px 32px rgba(180, 220, 255, 0.08);
 }
 
 .step-number {
     font-size: 2.8rem;
     font-weight: 800;
-    color: rgba(230, 74, 25, 0.35);
+    color: rgba(180, 220, 255, 0.26);
     line-height: 1;
     margin-bottom: 14px;
 }
@@ -709,10 +765,13 @@ code {
 
 /* Footer */
 footer {
+    position: relative;
+    z-index: 1;
     padding: 32px 0;
-    background-color: #111111;
-    border-top: 1px solid #242424;
-    color: #777777;
+    background-color: rgba(10, 10, 12, 0.65);
+    backdrop-filter: blur(10px);
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    color: #7e8794;
     font-size: 0.88rem;
 }
 
@@ -736,7 +795,7 @@ footer {
 }
 
 .footer-github {
-    color: #ff8a65;
+    color: #b4dcff;
     text-decoration: none;
     font-weight: 600;
 }
