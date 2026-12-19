@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verto AI — Fight Misinformation on WhatsApp & Telegram</title>
+    <meta name="description"
+        content="Scan the QR code or click to connect with Verto AI on WhatsApp (priority) and Telegram. Fact-check text, images, videos, and PDFs in English, Hindi, Marathi, and Gujarati.">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <!-- Lightweight QR Code Generator -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+    <script src="script.js" defer></script>
+</head>
+
+<body>
+    <header class="hero">
+        <div class="container">
+            <div class="hero-top">
+                <a href="#" class="brand">
+                    <div class="brand-mark" aria-hidden="true">
+                        <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M18 3L5 8.5V17.5C5 25.4 10.5 32.1 18 34C25.5 32.1 31 25.4 31 17.5V8.5L18 3Z"
+                                fill="#E64A19" fill-opacity="0.16" stroke="#E64A19" stroke-width="2.2" />
+                            <path d="M12.5 18.2L16.3 22L24 14" stroke="#FFFFFF" stroke-width="2.5"
+                                stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                    </div>
+                    <span class="brand-name">VERTO <span class="highlight">AI</span></span>
+                </a>
+                <nav class="top-nav">
+                    <a href="#connect">Connect</a>
+                    <a href="#how-it-works">How It Works</a>
+                    <a href="https://github.com/Aaditya-jn/verto-ai" target="_blank" rel="noopener noreferrer"
+                        class="nav-github">
+                        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path
+                                d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+                        </svg>
+                        <span>GitHub</span>
+                    </a>
+                </nav>
+            </div>
+
+            <div class="hero-grid" id="connect">
+                <div class="hero-content">
+                    <span class="eyebrow">Multilingual Agentic Fact-Checker</span>
+                    <h1>VERIFY BEFORE YOU <span class="highlight">FORWARD</span></h1>
+                    <p class="subtitle">
+                        Fighting misinformation by empowering you with live-verified facts. Forward text claims,
+                        images, short videos, or PDFs and get instant verdicts in <strong>English</strong>,
+                        <strong>Hindi</strong>, <strong>Marathi</strong>, and <strong>Gujarati</strong>.
+                    </p>
+
+                    <div class="feature-pills">
+                        <span class="pill">Text &amp; Multi-Claim</span>
+                        <span class="pill">Images &amp; Videos</span>
+                        <span class="pill">PDF Documents</span>
+                        <span class="pill">Live-Checked Sources</span>
+                    </div>
+
+                    <div class="cta-group">
+                        <a id="hero-whatsapp-cta" href="#" target="_blank" rel="noopener noreferrer"
+                            class="btn btn-primary">
+                            Start on WhatsApp
+                        </a>
+                        <a href="https://github.com/Aaditya-jn/verto-ai" target="_blank" rel="noopener noreferrer"
+                            class="btn btn-secondary btn-icon">
+                            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path
+                                    d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+                            </svg>
+                            View on GitHub
+                        </a>
+                    </div>
+                </div>
+
+                <!-- QR & Direct Redirect Channels (WhatsApp Priority + Telegram) -->
+                <div class="channels-panel">
+                    <!-- PRIORITY: WHATSAPP -->
+                    <article class="channel-card channel-priority">
+                        <div class="card-header">
+                            <div class="channel-title-row">
+                                <span class="channel-icon whatsapp-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="currentColor">
+                                        <path
+                                            d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.8 14.07c-.24.68-1.41 1.3-1.95 1.38-.5.07-1.13.1-1.82-.12-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.38-.14-.19-1.18-1.57-1.18-2.99 0-1.42.74-2.12 1.01-2.41.26-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.83 2.02.9 2.17.07.14.12.31.02.5-.1.19-.14.31-.29.48-.14.17-.3.38-.43.51-.14.14-.29.3-.13.59.17.29.74 1.22 1.59 1.98 1.09.97 2.01 1.28 2.3 1.42.29.14.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.65-.14.26.1 1.68.79 1.97.94.29.14.48.22.55.34.07.12.07.7-.17 1.38z" />
+                                    </svg>
+                                </span>
+                                <div>
+                                    <h2>WhatsApp</h2>
+                                    <p class="channel-reason">Priority — fastest spread</p>
+                                </div>
+                            </div>
+                            <span class="priority-badge">Recommended</span>
+                        </div>
+
+                        <div class="qr-wrapper">
+                            <div class="qr-frame">
+                                <div id="whatsapp-qr" class="qr-box" aria-label="WhatsApp QR Code"></div>
+                                <div class="scan-line"></div>
+                            </div>
+                        </div>
+
+                        <p class="scan-instruction">Scan QR or click below — pre-fills <code>join equally-listen</code>
+                        </p>
+
+                        <a id="whatsapp-link" href="#" target="_blank" rel="noopener noreferrer"
+                            class="btn btn-whatsapp btn-full">
+                            Open WhatsApp Chat
+                        </a>
+                        <p class="helper-note">Your message box opens with <strong>join equally-listen</strong> ready.
+                            Just tap <strong>Send</strong>.</p>
+                    </article>
+
+                    <!-- SECONDARY: TELEGRAM -->
+                    <article class="channel-card channel-secondary">
+                        <div class="card-header">
+                            <div class="channel-title-row">
+                                <span class="channel-icon telegram-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="currentColor">
+                                        <path
+                                            d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z" />
+                                    </svg>
+                                </span>
+                                <div>
+                                    <h2>Telegram Bot</h2>
+                                    <p class="channel-reason">Instant bot access with no sandbox step</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="qr-wrapper">
+                            <div class="qr-frame">
+                                <div id="telegram-qr" class="qr-box" aria-label="Telegram QR Code"></div>
+                                <div class="scan-line"></div>
+                            </div>
+                        </div>
+
+                        <p class="scan-instruction">Scan QR or tap to open in Telegram</p>
+
+                        <a id="telegram-link" href="#" target="_blank" rel="noopener noreferrer"
+                            class="btn btn-telegram btn-full">
+                            Open Telegram Bot
+                        </a>
+                        <p class="helper-note" id="telegram-handle-note">Redirects directly to our Telegram bot.</p>
+                    </article>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- How It Works -->
+    <section id="how-it-works" class="workflow">
+        <div class="container">
+            <div class="section-heading">
+                <span class="eyebrow">Simple 3-Step Flow</span>
+                <h2>How It Works</h2>
+            </div>
+
+            <div class="steps-grid">
+                <div class="step-card">
+                    <div class="step-number">01</div>
+                    <h3>Scan or Click</h3>
+                    <p>Point your phone camera at the WhatsApp QR code (or Telegram QR), or click the button directly to
+                        launch the chat.</p>
+                </div>
+                <div class="step-card">
+                    <div class="step-number">02</div>
+                    <h3>Hit Send</h3>
+                    <p>On WhatsApp, <code>join equally-listen</code> is already pre-filled in your message box—just tap
+                        Send to activate the sandbox.</p>
+                </div>
+                <div class="step-card">
+                    <div class="step-number">03</div>
+                    <h3>Forward &amp; Verify</h3>
+                    <p>Forward any suspicious text, image, video, or PDF. Verto AI returns a <strong>REAL</strong>,
+                        <strong>FAKE</strong>, or <strong>MISLEADING</strong> verdict with live-checked sources.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <footer>
+        <div class="container footer-inner">
+            <p>&copy; 2026 Verto AI. Fighting misinformation with verified facts.</p>
+            <div class="footer-links">
+                <span class="footer-langs">English &middot; हिंदी &middot; मराठी &middot; ગુજરાતી</span>
+                <a href="https://github.com/Aaditya-jn/verto-ai" target="_blank" rel="noopener noreferrer"
+                    class="footer-github">GitHub Repository &rarr;</a>
+            </div>
+        </div>
+    </footer>
+</body>
+
+</html>
