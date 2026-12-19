@@ -87,12 +87,40 @@ async def filter_sources_alive(sources: list[str]) -> list[str]:
         return active_sources
 
 
+WHATSAPP_CHAR_LIMIT = 1550
+
+
+def _split_whatsapp_message(body: str, limit: int = WHATSAPP_CHAR_LIMIT) -> list[str]:
+    """Split a long reply into chunks under Twilio's 1600-character limit."""
+    text = (body or "").strip()
+    if len(text) <= limit:
+        return [text] if text else [""]
+
+    chunks: list[str] = []
+    while len(text) > limit:
+        split_at = text.rfind("\n\n", 0, limit)
+        if split_at == -1:
+            split_at = text.rfind("\n", 0, limit)
+        if split_at == -1:
+            split_at = text.rfind(" ", 0, limit)
+        if split_at <= 0:
+            split_at = limit
+
+        chunks.append(text[:split_at].rstrip())
+        text = text[split_at:].lstrip()
+
+    if text:
+        chunks.append(text)
+    return chunks
+
+
 def send_whatsapp(to: str, body: str):
-    twilio_client.messages.create(
-        from_=os.getenv("TWILIO_WHATSAPP_FROM"),
-        to=to,
-        body=body
-    )
+    for chunk in _split_whatsapp_message(body):
+        twilio_client.messages.create(
+            from_=os.getenv("TWILIO_WHATSAPP_FROM"),
+            to=to,
+            body=chunk
+        )
 
 
 def _looks_like_locality(text: str) -> bool:
@@ -336,12 +364,34 @@ async def webhook(request: Request):
             send_whatsapp(from_number, "Please send a news headline, image, video, or PDF to fact-check.")
             return {"status": "empty"}
 
-        # ── 6-9. RUN SHARED FACT-CHECK PIPELINE ────────────────────────────────────
-        verdict = await process_fact_check(from_number, body, agent_input, _reply)
-        if verdict == "timeout":
-            return {"status": "timeout"}
+        # ── 6-9. RUN SHARED FACT-CHECK PIPELINE IN BACKGROUND ──────────────────────
+        # Return 200 OK immediately so Twilio does not time out and retry the webhook.
+        asyncio.create_task(_handle_whatsapp_fact_check(from_number, body, agent_input, _reply))
+        return {"status": "accepted"}
 
-        # ── 10. LOCALITY-BASED FAKE NEWS ALERTS ───────────────────────────────────
+    except Exception as e:
+        logger.error(f"❌ [ERROR] {str(e)}")
+        logger.debug(traceback.format_exc())
+        log("ERROR", from_number, traceback.format_exc())
+        try:
+            send_whatsapp(from_number, "⚠️ Something went wrong on the server. Please try again later.")
+        except Exception:
+            pass  # Failsafe
+        return {"status": "error"}
+
+
+async def _handle_whatsapp_fact_check(
+    from_number: str,
+    body: str,
+    agent_input: str,
+    reply_fn: Callable[[str], Awaitable[None]],
+) -> None:
+    """Run WhatsApp fact-checking in the background after acknowledging Twilio."""
+    try:
+        verdict = await process_fact_check(from_number, body, agent_input, reply_fn)
+        if verdict == "timeout":
+            return
+
         # Locality alerts disabled for submission.
         if False and str(verdict).strip().upper() == "FAKE":
             user_profile = get_profile(from_number)
@@ -356,18 +406,14 @@ async def webhook(request: Request):
                 log("LOCALITY_ALERT_SKIPPED", from_number, "empty_claim")
             else:
                 alert_locality_users(locality, claim_text, from_number)
-
-        return {"status": "done"}
-
     except Exception as e:
         logger.error(f"❌ [ERROR] {str(e)}")
         logger.debug(traceback.format_exc())
         log("ERROR", from_number, traceback.format_exc())
         try:
-            send_whatsapp(from_number, "⚠️ Something went wrong on the server. Please try again later.")
+            await reply_fn("⚠️ Something went wrong on the server. Please try again later.")
         except Exception:
-            pass  # Failsafe
-        return {"status": "error"}
+            pass
 
 
 async def _handle_telegram_payload(payload: dict) -> None:
