@@ -31,7 +31,7 @@ live web corroboration, dead-link filtering, and bilingual verdicts in **English
 | | Link / Handle | Notes |
 |---|---|---|
 | 🎥 **Demo Video** | [Watch on YouTube](https://www.youtube.com/watch?v=rgtEVu8cJOw&t=41s) | End-to-end walkthrough of multimodal fact-checking |
-| 🌐 **Web Portal** | `https://<your-frontend-url>` | Static landing page (`frontend/`) with QR codes & one-tap launch links |
+| 🌐 **Web Portal** | [verto-ai-frontend.vercel.app](https://verto-ai-frontend.vercel.app/) | Static landing page (`frontend/`) with QR codes & one-tap launch links |
 | 💬 **WhatsApp** | `+1 (415) 523-8886` (`join equally-listen`) | Primary channel via Twilio Sandbox |
 | ✈️ **Telegram** | [@vertoai_bot](https://t.me/vertoai_bot) | Instant bot access — no sandbox join step required |
 
