@@ -125,6 +125,30 @@ def send_whatsapp(to: str, body: str):
         )
 
 
+async def send_whatsapp_typing(message_sid: str) -> None:
+    """Trigger WhatsApp typing indicator (and read receipt) via Twilio's Indicators API."""
+    account_sid = os.getenv("TWILIO_ACCOUNT_SID", "")
+    auth_token = os.getenv("TWILIO_AUTH_TOKEN", "")
+    if not message_sid or not account_sid or not auth_token:
+        return
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            await client.post(
+                "https://messaging.twilio.com/v3/Indicators/Typing.json",
+                json={"channel": "WHATSAPP", "messageId": message_sid},
+                auth=(account_sid, auth_token),
+            )
+    except Exception:
+        pass  # Typing indicator is best-effort
+
+
+async def _keep_typing(typing_fn: Callable[[], Awaitable[None]], interval_sec: float = 20.0) -> None:
+    """Periodically re-trigger a channel typing indicator until cancelled."""
+    while True:
+        await typing_fn()
+        await asyncio.sleep(interval_sec)
+
+
 def _looks_like_locality(text: str) -> bool:
     """Reject empty, overly long, or URL-bearing replies to the locality prompt."""
     text = text.strip()
@@ -294,6 +318,7 @@ async def test_webhook(request: Request):
 async def webhook(request: Request):
     form = await request.form()
     from_number = form.get("From", "")
+    message_sid = form.get("MessageSid", "")
     body = form.get("Body", "").strip()
     num_media = int(form.get("NumMedia", 0))
     media_url = form.get("MediaUrl0", "")
@@ -364,7 +389,8 @@ async def webhook(request: Request):
                 send_whatsapp(from_number, "⚠️ Unsupported file type. Please send text, image, video, or PDF.")
                 return {"status": "unsupported_media"}
 
-            file_path = download_twilio_media(media_url, media_type)
+            await send_whatsapp_typing(message_sid)
+            file_path = await asyncio.to_thread(download_twilio_media, media_url, media_type)
             logger.info(f"📁 [AGENT] Media received ({category}): {file_path}")
             agent_input = f"MEDIA_TYPE:{category} PATH:{file_path} TEXT:{body}"
         elif body:
@@ -375,7 +401,7 @@ async def webhook(request: Request):
 
         # ── 6-9. RUN SHARED FACT-CHECK PIPELINE IN BACKGROUND ──────────────────────
         # Return 200 OK immediately so Twilio does not time out and retry the webhook.
-        asyncio.create_task(_handle_whatsapp_fact_check(from_number, body, agent_input, _reply))
+        asyncio.create_task(_handle_whatsapp_fact_check(from_number, message_sid, body, agent_input, _reply))
         return {"status": "accepted"}
 
     except Exception as e:
@@ -391,11 +417,17 @@ async def webhook(request: Request):
 
 async def _handle_whatsapp_fact_check(
     from_number: str,
+    message_sid: str,
     body: str,
     agent_input: str,
     reply_fn: Callable[[str], Awaitable[None]],
 ) -> None:
     """Run WhatsApp fact-checking in the background after acknowledging Twilio."""
+    typing_task = (
+        asyncio.create_task(_keep_typing(lambda: send_whatsapp_typing(message_sid), interval_sec=20.0))
+        if message_sid
+        else None
+    )
     try:
         verdict = await process_fact_check(from_number, body, agent_input, reply_fn)
         if verdict == "timeout":
@@ -423,6 +455,9 @@ async def _handle_whatsapp_fact_check(
             await reply_fn("⚠️ Something went wrong on the server. Please try again later.")
         except Exception:
             pass
+    finally:
+        if typing_task:
+            typing_task.cancel()
 
 
 async def _handle_telegram_payload(payload: dict) -> None:
