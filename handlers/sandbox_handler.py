@@ -10,8 +10,9 @@ Here are the currently supported languages you can choose from these:
 1. Hindi
 2. Marathi
 3. Gujarati
+4. English (Default)
 
-Reply with 1, 2, or 3 to switch your language. Otherwise, just send any news to fact-check! 🔍"""
+Reply with 1, 2, 3, or 4 (or the language name) to switch your language anytime. Otherwise, just send any news to fact-check! 🔍"""
 
 TELEGRAM_ACTIVATION_REPLY = """🛡️ Welcome to Verto AI!
 
@@ -22,22 +23,28 @@ The default language is English. You can also choose a regional language:
 1. Hindi
 2. Marathi
 3. Gujarati
+4. English (Default)
 
-Reply with 1, 2, or 3 to switch your language. Otherwise, just send any news to fact-check! 🔍"""
+Reply with 1, 2, 3, or 4 (or the language name) to switch your language anytime. Otherwise, just send any news to fact-check! 🔍"""
 
 LANGUAGE_MAP = {
+    "0": "English",
     "1": "Hindi",
     "2": "Marathi",
     "3": "Gujarati",
+    "4": "English",
+    "en": "English",
+    "english": "English",
     "hindi": "Hindi",
     "marathi": "Marathi",
-    "gujarati": "Gujarati"
+    "gujarati": "Gujarati",
 }
 
 LANGUAGE_CONFIRMED = {
+    "English": "✅ Language set to English. Send any news to fact-check! 🔍",
     "Hindi": "✅ भाषा हिंदी में सेट की गई। अब कोई भी खबर भेजें, हम जाँच करेंगे! 🔍",
     "Marathi": "✅ भाषा मराठीमध्ये सेट केली. आता कोणतीही बातमी पाठवा, आम्ही तपासू! 🔍",
-    "Gujarati": "✅ ભાષા ગુજરાતીમાં સેટ કરી. હવે કોઈ પણ સમાચાર મોકલો, અમે તપાસ કરીશું! 🔍"
+    "Gujarati": "✅ ભાષા ગુજરાતીમાં સેટ કરી. હવે કોઈ પણ સમાચાર મોકલો, અમે તપાસ કરીશું! 🔍",
 }
 
 LOCALITY_PROMPT = """📍 Which city/area are you in?
