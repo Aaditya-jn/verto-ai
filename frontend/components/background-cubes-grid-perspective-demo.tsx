@@ -1,12 +1,13 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
   ArrowUpRight,
   FileText,
   GitBranch,
   Globe,
+  Languages,
   Link2,
   QrCode,
   ShieldCheck,
@@ -63,66 +64,234 @@ const TONES = {
 };
 
 type HeroTone = keyof typeof TONES;
+type Lang = "en" | "hi";
 
-const STEPS = [
-  {
-    step: "01",
-    title: "Forward any claim",
-    description:
-      "Send suspicious text, images, videos, or PDFs directly to Verto AI on WhatsApp or Telegram.",
+const COPY = {
+  en: {
+    nav: {
+      qr: "QR Codes",
+      howItWorks: "How it works",
+      features: "Features",
+      github: "GitHub",
+    },
+    hero: {
+      titleBefore: "Fact-check forwards on ",
+      titleBetween: " and ",
+      titleAfter: " in seconds.",
+      subtitle:
+        "Verto AI verifies forwarded text, images, videos, and PDFs with live web corroboration — delivering bilingual verdicts in English, Hindi, Marathi, and Gujarati.",
+      tryWhatsapp: "Try on WhatsApp",
+      openTelegram: "Open in Telegram",
+      scanQr: "Scan QR",
+      note: "Open source (MIT) · Text, images, videos & PDFs",
+    },
+    connect: {
+      eyebrow: "Connect in seconds",
+      heading: "Scan to start fact-checking",
+      subtitle:
+        "Point your phone camera at either QR code or tap directly to open Verto AI on WhatsApp or Telegram.",
+      whatsapp: {
+        subtitle: "Twilio Sandbox · Primary channel",
+        badge: "Recommended",
+        preFills: "Pre-fills",
+        to: "to",
+        tapSend: "Tap send once to activate.",
+        cta: "Open in WhatsApp",
+      },
+      telegram: {
+        subtitle: "Direct Bot API · Instant start",
+        redirects: "Redirects directly to",
+        noCode: "— no sandbox join code required.",
+        cta: "Open in Telegram",
+      },
+    },
+    howItWorks: {
+      eyebrow: "Workflow",
+      heading: "From viral forward to verified answer",
+      steps: [
+        {
+          step: "01",
+          title: "Forward any claim",
+          description:
+            "Send suspicious text, images, videos, or PDFs directly to Verto AI on WhatsApp or Telegram.",
+        },
+        {
+          step: "02",
+          title: "Agentic verification",
+          description:
+            "A LangChain DeepAgent decomposes multi-claim messages and corroborates each claim via live Tavily search.",
+        },
+        {
+          step: "03",
+          title: "Bilingual verdict",
+          description:
+            "Receive a structured REAL, FAKE, or MISLEADING verdict with live-checked source links in your language.",
+        },
+      ],
+    },
+    features: {
+      eyebrow: "Capabilities",
+      heading: "Built for real-world forwards",
+      explore: "Explore the codebase",
+      items: [
+        {
+          icon: FileText,
+          title: "Multimodal extraction",
+          description:
+            "Verifies text, images (Gemini Vision), videos (OpenCV frame sampling), and PDF documents (PyMuPDF).",
+        },
+        {
+          icon: GitBranch,
+          title: "Multi-claim decomposition",
+          description:
+            "Splits long forwarded messages into individual factual claims and checks each one independently.",
+        },
+        {
+          icon: Sparkles,
+          title: "Live web corroboration",
+          description:
+            "Powered by FastMCP and Tavily search & deep research to cross-check claims against current reporting.",
+        },
+        {
+          icon: Link2,
+          title: "Dead-link filtering",
+          description:
+            "Concurrently validates every cited URL before replying so you never receive broken or hallucinated links.",
+        },
+        {
+          icon: TriangleAlert,
+          title: "Domain-aware caution notes",
+          description:
+            "Detects high-risk categories (Political, Health, Communal, Disaster) and adds context advisories.",
+        },
+        {
+          icon: Globe,
+          title: "4 Indian languages",
+          description:
+            "Delivers side-by-side verdicts in English alongside Hindi, Marathi, or Gujarati.",
+        },
+      ],
+    },
+    footer: {
+      builtBy: "Built by",
+      author: "Aaditya Jain",
+      githubRepo: "GitHub Repo",
+      demoVideo: "Demo Video",
+    },
   },
-  {
-    step: "02",
-    title: "Agentic verification",
-    description:
-      "A LangChain DeepAgent decomposes multi-claim messages and corroborates each claim via live Tavily search.",
+  hi: {
+    nav: {
+      qr: "QR कोड",
+      howItWorks: "कैसे काम करता है",
+      features: "विशेषताएं",
+      github: "GitHub",
+    },
+    hero: {
+      titleBefore: "",
+      titleBetween: " और ",
+      titleAfter: " पर फॉरवर्ड संदेशों की सेकंडों में तथ्य-जांच करें।",
+      subtitle:
+        "Verto AI फॉरवर्ड किए गए टेक्स्ट, इमेज, वीडियो और PDF की लाइव वेब प्रमाणों के साथ जांच करता है — और अंग्रेज़ी, हिंदी, मराठी व गुजराती में द्विभाषी निर्णय देता है।",
+      tryWhatsapp: "WhatsApp पर आज़माएं",
+      openTelegram: "Telegram में खोलें",
+      scanQr: "QR स्कैन करें",
+      note: "ओपन सोर्स (MIT) · टेक्स्ट, इमेज, वीडियो और PDF",
+    },
+    connect: {
+      eyebrow: "सेकंडों में जुड़ें",
+      heading: "तथ्य-जांच शुरू करने के लिए स्कैन करें",
+      subtitle:
+        "अपने फ़ोन का कैमरा किसी भी QR कोड पर ले जाएं या WhatsApp अथवा Telegram पर Verto AI खोलने के लिए सीधे टैप करें।",
+      whatsapp: {
+        subtitle: "Twilio सैंडबॉक्स · मुख्य माध्यम",
+        badge: "अनुशंसित",
+        preFills: "पहले से भरा संदेश:",
+        to: "नंबर:",
+        tapSend: "सक्रिय करने के लिए बस एक बार भेजें।",
+        cta: "WhatsApp में खोलें",
+      },
+      telegram: {
+        subtitle: "डायरेक्ट बॉट API · तुरंत शुरू करें",
+        redirects: "सीधे",
+        noCode: "पर ले जाता है — किसी सैंडबॉक्स कोड की आवश्यकता नहीं।",
+        cta: "Telegram में खोलें",
+      },
+    },
+    howItWorks: {
+      eyebrow: "कार्यप्रणाली",
+      heading: "वायरल फॉरवर्ड से प्रमाणित उत्तर तक",
+      steps: [
+        {
+          step: "01",
+          title: "कोई भी दावा फॉरवर्ड करें",
+          description:
+            "संदिग्ध टेक्स्ट, इमेज, वीडियो या PDF सीधे WhatsApp या Telegram पर Verto AI को भेजें।",
+        },
+        {
+          step: "02",
+          title: "एजेंटिक सत्यापन",
+          description:
+            "LangChain DeepAgent बहु-दावा संदेशों को अलग-अलग कर लाइव Tavily खोज से प्रत्येक दावे की पुष्टि करता है।",
+        },
+        {
+          step: "03",
+          title: "द्विभाषी निर्णय",
+          description:
+            "अपनी भाषा में लाइव-जांचे गए स्रोत लिंक के साथ स्पष्ट REAL, FAKE या MISLEADING निर्णय प्राप्त करें।",
+        },
+      ],
+    },
+    features: {
+      eyebrow: "क्षमताएं",
+      heading: "वास्तविक फॉरवर्ड संदेशों के लिए निर्मित",
+      explore: "कोडबेस देखें",
+      items: [
+        {
+          icon: FileText,
+          title: "मल्टीमॉडल निष्कर्षण",
+          description:
+            "टेक्स्ट, इमेज (Gemini Vision), वीडियो (OpenCV फ्रेम सैंपलिंग) और PDF दस्तावेज़ों (PyMuPDF) की जांच करता है।",
+        },
+        {
+          icon: GitBranch,
+          title: "बहु-दावा विभाजन",
+          description:
+            "लंबे फॉरवर्ड संदेशों को अलग-अलग तथ्यात्मक दावों में बांटकर प्रत्येक की स्वतंत्र रूप से जांच करता है।",
+        },
+        {
+          icon: Sparkles,
+          title: "लाइव वेब पुष्टि",
+          description:
+            "ताज़ा खबरों के साथ दावों की पुष्टि के लिए FastMCP और Tavily सर्च व डीप रिसर्च द्वारा संचालित।",
+        },
+        {
+          icon: Link2,
+          title: "टूटे लिंक फ़िल्टरिंग",
+          description:
+            "उत्तर भेजने से पहले हर स्रोत URL की जांच करता है ताकि आपको कभी टूटे या गलत लिंक न मिलें।",
+        },
+        {
+          icon: TriangleAlert,
+          title: "विषय-आधारित चेतावनी नोट्स",
+          description:
+            "उच्च-जोखिम श्रेणियों (राजनीतिक, स्वास्थ्य, सांप्रदायिक, आपदा) की पहचान कर आवश्यक सावधानी नोट्स जोड़ता है।",
+        },
+        {
+          icon: Globe,
+          title: "4 भारतीय भाषाएं",
+          description:
+            "अंग्रेज़ी के साथ हिंदी, मराठी या गुजराती में समानांतर निर्णय प्रदान करता है।",
+        },
+      ],
+    },
+    footer: {
+      builtBy: "निर्माता:",
+      author: "आदित्य जैन",
+      githubRepo: "GitHub रिपॉजिटरी",
+      demoVideo: "डेमो वीडियो",
+    },
   },
-  {
-    step: "03",
-    title: "Bilingual verdict",
-    description:
-      "Receive a structured REAL, FAKE, or MISLEADING verdict with live-checked source links in your language.",
-  },
-];
-
-const FEATURES = [
-  {
-    icon: FileText,
-    title: "Multimodal extraction",
-    description:
-      "Verifies text, images (Gemini Vision), videos (OpenCV frame sampling), and PDF documents (PyMuPDF).",
-  },
-  {
-    icon: GitBranch,
-    title: "Multi-claim decomposition",
-    description:
-      "Splits long forwarded messages into individual factual claims and checks each one independently.",
-  },
-  {
-    icon: Sparkles,
-    title: "Live web corroboration",
-    description:
-      "Powered by FastMCP and Tavily search & deep research to cross-check claims against current reporting.",
-  },
-  {
-    icon: Link2,
-    title: "Dead-link filtering",
-    description:
-      "Concurrently validates every cited URL before replying so you never receive broken or hallucinated links.",
-  },
-  {
-    icon: TriangleAlert,
-    title: "Domain-aware caution notes",
-    description:
-      "Detects high-risk categories (Political, Health, Communal, Disaster) and adds context advisories.",
-  },
-  {
-    icon: Globe,
-    title: "4 Indian languages",
-    description:
-      "Delivers side-by-side verdicts in English alongside Hindi, Marathi, or Gujarati.",
-  },
-];
+} as const;
 
 function Icon({ name, className }: { name: Glyph; className?: string }) {
   if (name === "webhook") return <Webhook className={className} strokeWidth={2.25} />;
@@ -156,7 +325,8 @@ function InlinePill({ platform, delay, tone }: { platform: Platform; delay: numb
   );
 }
 
-function Navbar() {
+function Navbar({ lang, onToggleLang }: { lang: Lang; onToggleLang: () => void }) {
+  const copy = COPY[lang].nav;
   return (
     <header className="absolute inset-x-0 top-0 z-20">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
@@ -172,17 +342,30 @@ function Navbar() {
 
         <nav className="hidden items-center gap-7 text-sm text-neutral-400 sm:flex">
           <a href="#connect" className="transition-colors hover:text-white">
-            QR Codes
+            {copy.qr}
           </a>
           <a href="#how-it-works" className="transition-colors hover:text-white">
-            How it works
+            {copy.howItWorks}
           </a>
           <a href="#features" className="transition-colors hover:text-white">
-            Features
+            {copy.features}
           </a>
         </nav>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleLang}
+            aria-label={lang === "en" ? "Switch language to Hindi" : "Switch language to English"}
+            aria-pressed={lang === "hi"}
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-white/[0.08] px-3 text-xs font-medium text-white ring-1 ring-white/10 backdrop-blur transition-colors hover:bg-white/[0.14]"
+          >
+            <Languages className="size-3.5 text-[#ff6a2b]" />
+            <span className={lang === "en" ? "text-white" : "text-neutral-400"}>EN</span>
+            <span className="text-neutral-600">/</span>
+            <span className={lang === "hi" ? "text-white" : "text-neutral-400"}>हिंदी</span>
+          </button>
+
           <a
             href={GITHUB_URL}
             target="_blank"
@@ -190,7 +373,7 @@ function Navbar() {
             className="inline-flex h-9 items-center gap-2 rounded-full bg-white/[0.08] px-3.5 text-xs font-medium text-white ring-1 ring-white/10 backdrop-blur transition-colors hover:bg-white/[0.14]"
           >
             <Icon name="github" className="size-3.5" />
-            <span>GitHub</span>
+            <span>{copy.github}</span>
           </a>
         </div>
       </div>
@@ -198,9 +381,10 @@ function Navbar() {
   );
 }
 
-function HeroContent({ tone }: { tone: HeroTone }) {
+function HeroContent({ tone, lang }: { tone: HeroTone; lang: Lang }) {
   const reduceMotion = useReducedMotion();
   const t = TONES[tone];
+  const copy = COPY[lang].hero;
   const [whatsapp, telegram] = platforms;
 
   const pill = (p: Platform, suffix = ""): ReactNode => (
@@ -224,15 +408,18 @@ function HeroContent({ tone }: { tone: HeroTone }) {
           t.heading,
         )}
       >
-        Fact-check forwards on {pill(whatsapp)} and {pill(telegram)} in seconds.
+        {copy.titleBefore}
+        {pill(whatsapp)}
+        {copy.titleBetween}
+        {pill(telegram)}
+        {copy.titleAfter}
       </h1>
 
       <motion.p
         {...fadeUp(0.7)}
         className={cn("mt-8 max-w-[600px] text-[clamp(17px,1.5vw,19px)] leading-[1.6] text-pretty", t.body)}
       >
-        Verto AI verifies forwarded text, images, videos, and PDFs with live web corroboration —
-        delivering bilingual verdicts in English, Hindi, Marathi, and Gujarati.
+        {copy.subtitle}
       </motion.p>
 
       <motion.div
@@ -249,7 +436,7 @@ function HeroContent({ tone }: { tone: HeroTone }) {
           )}
         >
           <Icon name="whatsapp" className="size-4 text-[#25D366]" />
-          Try on WhatsApp
+          {copy.tryWhatsapp}
         </a>
         <a
           href={TELEGRAM_URL}
@@ -261,7 +448,7 @@ function HeroContent({ tone }: { tone: HeroTone }) {
           )}
         >
           <Icon name="telegram" className="size-4 text-[#26A5E4]" />
-          Open in Telegram
+          {copy.openTelegram}
         </a>
         <a
           href="#connect"
@@ -271,12 +458,12 @@ function HeroContent({ tone }: { tone: HeroTone }) {
           )}
         >
           <QrCode className="size-4 text-neutral-400" />
-          Scan QR
+          {copy.scanQr}
         </a>
       </motion.div>
 
       <motion.p {...fadeUp(0.9)} className={cn("mt-4 text-[13px]", t.note)}>
-        Open source (MIT) · Text, images, videos &amp; PDFs
+        {copy.note}
       </motion.p>
     </div>
   );
@@ -317,19 +504,18 @@ function QrScannerBox({ value, accent }: { value: string; accent: string }) {
   );
 }
 
-function ConnectSection() {
+function ConnectSection({ lang }: { lang: Lang }) {
+  const copy = COPY[lang].connect;
   return (
     <section id="connect" className="mx-auto max-w-5xl px-5 py-24 sm:px-8">
       <div className="mx-auto max-w-2xl text-center">
         <p className="text-xs font-semibold tracking-widest text-[#ff6a2b] uppercase">
-          Connect in seconds
+          {copy.eyebrow}
         </p>
         <h2 className="mt-3 text-3xl font-medium tracking-tight text-white sm:text-4xl">
-          Scan to start fact-checking
+          {copy.heading}
         </h2>
-        <p className="mt-4 text-base text-neutral-400">
-          Point your phone camera at either QR code or tap directly to open Verto AI on WhatsApp or Telegram.
-        </p>
+        <p className="mt-4 text-base text-neutral-400">{copy.subtitle}</p>
       </div>
 
       <div className="mt-12 grid gap-6 md:grid-cols-2">
@@ -343,19 +529,20 @@ function ConnectSection() {
                 </span>
                 <div>
                   <h3 className="text-lg font-medium text-white">WhatsApp</h3>
-                  <p className="text-xs text-neutral-400">Twilio Sandbox · Primary channel</p>
+                  <p className="text-xs text-neutral-400">{copy.whatsapp.subtitle}</p>
                 </div>
               </div>
               <span className="rounded-full bg-[#25D366]/15 px-2.5 py-1 text-[11px] font-medium text-[#25D366]">
-                Recommended
+                {copy.whatsapp.badge}
               </span>
             </div>
 
             <QrScannerBox value={WHATSAPP_URL} accent="#25D366" />
 
             <p className="text-center text-sm text-neutral-400">
-              Pre-fills <code className="rounded bg-white/10 px-1.5 py-0.5 text-xs text-white">join equally-listen</code> to{" "}
-              <span className="text-neutral-200">+1 (415) 523-8886</span>. Tap send once to activate.
+              {copy.whatsapp.preFills}{" "}
+              <code className="rounded bg-white/10 px-1.5 py-0.5 text-xs text-white">join equally-listen</code>{" "}
+              {copy.whatsapp.to} <span className="text-neutral-200">+1 (415) 523-8886</span>. {copy.whatsapp.tapSend}
             </p>
           </div>
 
@@ -365,7 +552,7 @@ function ConnectSection() {
             rel="noopener noreferrer"
             className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-white text-sm font-medium text-[#111] transition-colors hover:bg-neutral-200"
           >
-            Open in WhatsApp
+            {copy.whatsapp.cta}
             <ArrowUpRight className="size-4" />
           </a>
         </div>
@@ -380,7 +567,7 @@ function ConnectSection() {
                 </span>
                 <div>
                   <h3 className="text-lg font-medium text-white">Telegram</h3>
-                  <p className="text-xs text-neutral-400">Direct Bot API · Instant start</p>
+                  <p className="text-xs text-neutral-400">{copy.telegram.subtitle}</p>
                 </div>
               </div>
               <span className="rounded-full bg-white/[0.08] px-2.5 py-1 text-[11px] font-medium text-neutral-300">
@@ -391,7 +578,7 @@ function ConnectSection() {
             <QrScannerBox value={TELEGRAM_URL} accent="#26A5E4" />
 
             <p className="text-center text-sm text-neutral-400">
-              Redirects directly to <span className="text-neutral-200">@vertoai_bot</span> — no sandbox join code required.
+              {copy.telegram.redirects} <span className="text-neutral-200">@vertoai_bot</span> {copy.telegram.noCode}
             </p>
           </div>
 
@@ -401,7 +588,7 @@ function ConnectSection() {
             rel="noopener noreferrer"
             className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-white/[0.08] text-sm font-medium text-white ring-1 ring-white/10 transition-colors hover:bg-white/[0.14]"
           >
-            Open in Telegram
+            {copy.telegram.cta}
             <ArrowUpRight className="size-4" />
           </a>
         </div>
@@ -410,21 +597,22 @@ function ConnectSection() {
   );
 }
 
-function HowItWorksSection() {
+function HowItWorksSection({ lang }: { lang: Lang }) {
+  const copy = COPY[lang].howItWorks;
   return (
     <section id="how-it-works" className="border-t border-white/10">
       <div className="mx-auto max-w-5xl px-5 py-24 sm:px-8">
         <div className="max-w-2xl">
           <p className="text-xs font-semibold tracking-widest text-[#ff6a2b] uppercase">
-            Workflow
+            {copy.eyebrow}
           </p>
           <h2 className="mt-3 text-3xl font-medium tracking-tight text-white sm:text-4xl">
-            From viral forward to verified answer
+            {copy.heading}
           </h2>
         </div>
 
         <div className="mt-12 grid gap-6 md:grid-cols-3">
-          {STEPS.map((item) => (
+          {copy.steps.map((item) => (
             <div
               key={item.step}
               className="rounded-2xl border border-white/10 bg-white/[0.02] p-6"
@@ -440,17 +628,18 @@ function HowItWorksSection() {
   );
 }
 
-function FeaturesSection() {
+function FeaturesSection({ lang }: { lang: Lang }) {
+  const copy = COPY[lang].features;
   return (
     <section id="features" className="border-t border-white/10">
       <div className="mx-auto max-w-5xl px-5 py-24 sm:px-8">
         <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
           <div className="max-w-2xl">
             <p className="text-xs font-semibold tracking-widest text-[#ff6a2b] uppercase">
-              Capabilities
+              {copy.eyebrow}
             </p>
             <h2 className="mt-3 text-3xl font-medium tracking-tight text-white sm:text-4xl">
-              Built for real-world forwards
+              {copy.heading}
             </h2>
           </div>
 
@@ -461,13 +650,13 @@ function FeaturesSection() {
             className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-white/[0.08] px-4 text-sm font-medium text-white ring-1 ring-white/10 transition-colors hover:bg-white/[0.14]"
           >
             <Icon name="github" className="size-4" />
-            Explore the codebase
+            {copy.explore}
             <ArrowUpRight className="size-3.5 text-neutral-400" />
           </a>
         </div>
 
         <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map(({ icon: FeatureIcon, title, description }) => (
+          {copy.items.map(({ icon: FeatureIcon, title, description }) => (
             <div
               key={title}
               className="rounded-2xl border border-white/10 bg-white/[0.02] p-6"
@@ -485,7 +674,8 @@ function FeaturesSection() {
   );
 }
 
-function Footer() {
+function Footer({ lang }: { lang: Lang }) {
+  const copy = COPY[lang].footer;
   return (
     <footer className="border-t border-white/10">
       <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-4 px-5 py-10 text-sm text-neutral-500 sm:flex-row sm:px-8">
@@ -494,7 +684,7 @@ function Footer() {
           <span className="font-medium text-white">Verto AI</span>
           <span className="text-neutral-600">·</span>
           <span className="text-xs text-neutral-400">
-            Built by <span className="text-neutral-200">Aaditya Jain</span>
+            {copy.builtBy} <span className="text-neutral-200">{copy.author}</span>
           </span>
           <span className="text-neutral-600">·</span>
           <a
@@ -515,7 +705,7 @@ function Footer() {
             className="inline-flex items-center gap-1.5 transition-colors hover:text-white"
           >
             <Icon name="github" className="size-3.5" />
-            GitHub Repo
+            {copy.githubRepo}
           </a>
           <a
             href={DEMO_VIDEO_URL}
@@ -523,7 +713,7 @@ function Footer() {
             rel="noopener noreferrer"
             className="transition-colors hover:text-white"
           >
-            Demo Video
+            {copy.demoVideo}
           </a>
           <a
             href={WHATSAPP_URL}
@@ -548,22 +738,38 @@ function Footer() {
 }
 
 export function BackgroundCubesGridPerspectiveDemo() {
+  const [lang, setLang] = useState<Lang>("en");
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem("verto_lang");
+    if (saved === "en" || saved === "hi") {
+      setLang(saved);
+    }
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    window.localStorage.setItem("verto_lang", lang);
+  }, [lang]);
+
+  const toggleLang = () => setLang((prev) => (prev === "en" ? "hi" : "en"));
+
   return (
     <div className="min-h-screen bg-[#0b0b0d] text-white">
       <div className="relative isolate flex min-h-screen w-full items-center justify-center overflow-hidden px-5 py-24 sm:px-8">
-        <Navbar />
+        <Navbar lang={lang} onToggleLang={toggleLang} />
         <BackgroundCubesGrid variant="perspective" className="-z-10" />
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_55%_45%_at_50%_45%,rgba(11,11,13,0.8),transparent)]"
         />
-        <HeroContent tone="dark" />
+        <HeroContent tone="dark" lang={lang} />
       </div>
 
-      <ConnectSection />
-      <HowItWorksSection />
-      <FeaturesSection />
-      <Footer />
+      <ConnectSection lang={lang} />
+      <HowItWorksSection lang={lang} />
+      <FeaturesSection lang={lang} />
+      <Footer lang={lang} />
     </div>
   );
 }
